@@ -1,0 +1,150 @@
+========================================================================
+GUÍA EXPLICATIVA Y ARQUITECTURA DEL PROYECTO: LF CARPINTER
+========================================================================
+
+Este documento sirve como manual técnico y guía de exposición para entender,
+explicar y defender el funcionamiento del proyecto LF Carpinter.
+
+------------------------------------------------------------------------
+1. FICHA TÉCNICA Y TECNOLOGÍAS UTILIZADAS
+------------------------------------------------------------------------
+* Backend: Django 6.0.5 (Python). Proporciona la estructura MVC (MVT),
+  seguridad contra ataques comunes (CSRF, XSS, SQL Injection), y ORM.
+* Base de Datos: SQLite (para desarrollo) y PostgreSQL en producción.
+* Comunicación en Tiempo Real (Real-Time):
+  - Django Channels + Daphne (ASGI) para gestionar WebSockets asíncronos
+    (usado en el Chat y en las notificaciones del Navbar en vivo).
+* Autenticación Social:
+  - `social-auth-app-django` para iniciar sesión y registrarse de forma
+    directa con cuentas de Google (Google OAuth 2.0).
+* Envío de Correos Electrónicos:
+  - Servidor SMTP centralizado con TLS que envía correos transaccionales
+    personalizados (Confirmación, Bienvenida, Aprobación).
+* Frontend:
+  - HTML5 semántico.
+  - Tailwind CSS para maquetación ágil, limpia y con variables personalizadas.
+  - JavaScript Vanilla para interacciones dinámicas (Drag & Drop en Kanban,
+    llamados AJAX para notificaciones y animaciones de scroll).
+
+------------------------------------------------------------------------
+2. FLUXOGRAMA DE REGISTROS (CÓMO EXPLICAR CADA FLUJO)
+------------------------------------------------------------------------
+
+A) Registro de Clientes (Usuarios Generales):
+   1. El usuario va a `/registro/` (Templates: `core/registro_usuario.html`).
+   2. Llena el formulario `UserRegistroForm` (ubicado en `core/forms.py`).
+   3. Django crea el registro en la tabla `core_user` con `is_active=False` y
+      rol `user`.
+   4. El sistema genera un token seguro y envía un correo de confirmación de email
+      (Template de email: `emails/confirm_email.html`).
+   5. Adicionalmente, se despacha un correo de bienvenida (`emails/welcome.html`).
+   6. Al hacer clic en el enlace del email, se ejecuta la vista `confirmar_email`
+      (en `core/views.py`), activando al usuario (`is_active=True`) para que pueda
+      iniciar sesión.
+
+B) Registro de Carpinteros (Artesanos):
+   1. El carpintero va a `/registro/carpintero/` (`core/registro_carpintero.html`).
+   2. Llena el formulario `CarpinteroRegistroForm` (en `core/forms.py`).
+   3. La hoja de vida (PDF) es OBLIGATORIA (línea 160-200 aprox en `core/forms.py`).
+   4. El sistema crea el `User` con `role='carpenter'` y `is_active=False` (Inactivo).
+   5. Paralelamente, crea el perfil en la tabla `carpinteros_carpintero` con
+      `approved=False`.
+   6. El carpintero confirma su email en su bandeja de entrada.
+   7. Una vez confirmado su correo, queda en estado "Pendiente de Aprobación".
+   8. El Administrador entra al Panel (`admin_dashboard.html`), revisa el perfil
+      del carpintero y su PDF de Hoja de vida (almacenado en `media/cvs/`).
+   9. Si el administrador presiona "Aprobar", la vista del panel de administración
+      marca `approved=True` en el perfil, activa la cuenta del usuario (`is_active=True`)
+      y despacha de forma síncrona el correo de confirmación final (`emails/carpenter_approved.html`).
+
+C) Registro/Login con Google (OAuth 2.0):
+   1. El usuario pulsa "Iniciar sesión con Google".
+   2. Social Auth procesa la autenticación con los servidores de Google.
+   3. Interceptor/Pipeline (`core/pipeline.py` -> función `require_extra_data`):
+      Si el usuario es nuevo, la lógica frena el flujo y lo redirige a la vista
+      `completar_registro_social` (Template: `core/completar_social.html`) para que
+      seleccione su Rol, Ciudad, Teléfono y cargue su Hoja de Vida (si es carpintero).
+   4. Si es carpintero, el archivo PDF se guarda temporalmente en disco.
+   5. Al presionar "Completar", el pipeline retoma la ejecución, crea la cuenta y
+      aplica las mismas políticas (los carpinteros quedan inactivos hasta que el admin
+      los apruebe, los clientes entran directamente).
+
+------------------------------------------------------------------------
+3. EL TABLERO KANBAN Y FLUJO DE PROYECTOS
+------------------------------------------------------------------------
+* Creación de Proyecto:
+  Un cliente visita el perfil de un carpintero y le envía una propuesta o solicita la
+  compra directa de un mueble de su galería. Esto crea un registro en `proyectos_solicitudproyecto`
+  con estado `pending` (Pendiente).
+* Ciclo de Vida (Fases):
+  - El carpintero recibe la solicitud y la pasa a `budgeting` (Cotizando) para armar
+    la propuesta de materiales y costos.
+  - Cuando se acuerda, pasa a `accepted` (Inicio / Compra de materiales).
+  - Pasa a `in_progress` (Construcción activa en el taller del ebanista).
+  - Pasa a `finishing` (Acabados, lacado y detalles estéticos).
+  - Pasa a `ready` (Listo para entrega o despacho).
+  - Pasa a `completed` (Entregado al cliente).
+* Interfaz Kanban (`carpinteros/kanban_board.html`):
+  Representa gráficamente estas fases en columnas. El carpintero puede mover las
+  solicitudes arrastrándolas. El script JavaScript de la plantilla captura el movimiento
+  y envía una petición AJAX de tipo PATCH para actualizar el estado en la base de datos,
+  lo cual dispara una notificación por correo al cliente.
+* Tracking del Cliente (`usuarios/tracking_proyecto.html`):
+  El cliente puede entrar a ver una barra de progreso que indica exactamente en qué
+  fase de fabricación se encuentra su mueble en tiempo real.
+
+------------------------------------------------------------------------
+4. SISTEMA DE CHAT EN TIEMPO REAL (WEBSOCKETS)
+------------------------------------------------------------------------
+* Tecnología: Django Channels (Daphne/ASGI).
+* Conexión:
+  Al ingresar a la sala de chat (`chat/sala.html`), se establece una conexión
+  WebSocket al servidor en la ruta `ws/chat/<sala_id>/`.
+* Lógica en `chat/consumers.py`:
+  - `connect()`: Verifica que el usuario pertenezca a la conversación y lo añade al grupo.
+  - `receive()`: Escucha los mensajes entrantes en formato JSON. Si es un mensaje de texto,
+    lo graba en la base de datos (`Message` model) y lo difunde a todos los usuarios
+    conectados en la sala para que aparezca en pantalla sin recargar la página.
+* Subida de imágenes:
+  Las fotos se envían mediante AJAX a la vista `upload_image` en `chat/views.py` para ser
+  almacenadas en la carpeta `media/chat_images/`, y luego se notifica la URL al WebSocket
+  para que el otro usuario la vea de inmediato.
+
+------------------------------------------------------------------------
+5. GUÍA DE UBICACIÓN EN EL CÓDIGO (LÍNEAS Y ARCHIVOS CLAVE)
+------------------------------------------------------------------------
+
+A) Formularios de Entrada de Datos:
+   * Registro y Login base:
+     - `core/forms.py` -> Clase `LoginForm` (Autenticación).
+     - `core/forms.py` -> Clase `UserRegistroForm` (Registro clientes).
+     - `core/forms.py` -> Clase `CarpinteroRegistroForm` (Registro carpinteros).
+   * Edición de perfiles:
+     - `carpinteros/views.py` -> Usa formularios para editar la bio y especialidades.
+     - `usuarios/forms.py` -> Clase `UserProfileForm` (Edición de datos cliente).
+
+B) Modelos y Relaciones (Base de Datos):
+   * `core/models.py`:
+     - Modelo `User`: Reemplaza al usuario por defecto de Django. Define roles y datos base.
+     - Modelo `Notification`: Notificaciones internas en base de datos.
+   * `carpinteros/models.py`:
+     - Modelo `Carpintero`: Relación OneToOne con `User`. Almacena experiencia y especialidades.
+     - Modelo `Portafolio`: Relación ForeignKey con `Carpintero`. Mapea fotos y precios de trabajos.
+     - Modelo `Review`: Calificaciones (1-5 estrellas) que los clientes dejan a los ebanistas.
+   * `proyectos/models.py`:
+     - Modelo `SolicitudProyecto`: Registra el flujo de contratos. Relaciona un cliente,
+       un carpintero y un ítem opcional del portafolio.
+   * `chat/models.py`:
+     - Modelo `ChatRoom`: Vincula una sala a una solicitud de proyecto (OneToOne).
+     - Modelo `Message`: Mensajes individuales con emisor, fecha, texto e imagen.
+   * `contrataciones/models.py`:
+     - Modelo `Interaccion`: Registra eventos como visitas a perfiles para análisis estadístico.
+
+C) Lógica de Negocio y Controladores:
+   * Aprobación / Bloqueo en Panel Admin:
+     - `core/views.py` -> Función `admin_dashboard()`. Procesa las acciones POST de aprobar
+       carpinteros, eliminar portafolios de terceros y bloquear cuentas comprometidas.
+   * Filtrado en el Buscador de Carpinteros:
+     - `core/views.py` -> Función `explorar_carpinteros()` (Buscador público).
+     - `usuarios/views.py` -> Función `ver_carpinteros()` (Buscador interno de clientes).
+       Usa filtros avanzados mediante expresiones Q de Django ORM.

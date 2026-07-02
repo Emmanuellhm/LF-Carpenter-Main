@@ -1,0 +1,33 @@
+# Alternativa: Render con Python nativo (build.sh). No uses esto si despliegas con Docker.
+services:
+  - type: web
+    name: lf-carpinter
+    runtime: python
+    region: oregon
+    plan: free
+    buildCommand: chmod +x ./build.sh && ./build.sh
+    startCommand: daphne -b 0.0.0.0 -p $PORT lf_carpinter.asgi:application
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: DEBUG
+        value: "False"
+      - key: SERVE_MEDIA
+        value: "True"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lf-carpinter-db
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        value: lfcarpinter.onrender.com
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend
+
+databases:
+  - name: lf-carpinter-db
+    plan: free
+    databaseName: lf_carpinter
+    user: lf_user

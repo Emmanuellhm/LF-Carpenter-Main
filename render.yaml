@@ -1,0 +1,31 @@
+# Blueprint Render — runtime Docker (recomendado si quieres usar Dockerfile).
+services:
+  - type: web
+    name: lf-carpinter
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SERVE_MEDIA
+        value: "True"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lf-carpinter-db
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        value: lfcarpinter.onrender.com
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend
+
+databases:
+  - name: lf-carpinter-db
+    plan: free
+    databaseName: lf_carpinter
+    user: lf_user

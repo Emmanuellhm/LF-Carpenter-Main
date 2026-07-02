@@ -1,0 +1,42 @@
+{% extends 'emails/base_email.html' %}
+
+{% block email_title %}Cuenta creada con Google — LF Carpinter{% endblock %}
+
+{% block email_body %}
+<p class="greeting">Hola, {{ user.full_name }}</p>
+<p class="text">
+  Tu cuenta en <strong>LF Carpinter</strong> se creó correctamente usando <strong>Google</strong>
+  (<span style="color:#b87333;">{{ user.email }}</span>).
+</p>
+
+<div class="info-box">
+  <p>
+    <span class="badge badge-blue">Google</span>
+    &nbsp;
+    <span class="badge badge-orange">{{ role_label }}</span>
+    <br><br>
+    <strong>Rol:</strong> {{ role_label }}<br>
+    <strong>Correo vinculado:</strong> {{ user.email }}<br>
+    <strong>Ciudad:</strong> {{ user.city|default:"Por completar en tu perfil" }}
+  </p>
+</div>
+
+<p class="text">
+  Por seguridad, confirma tu correo antes de iniciar sesión. Haz clic en el botón de abajo;
+  el enlace es válido durante <strong>{{ expiration_hours }} horas</strong>.
+</p>
+
+<div class="cta-wrapper">
+  <a href="{{ confirmation_url }}" class="cta-btn">Confirmar mi cuenta</a>
+</div>
+
+<p class="text" style="font-size:13px; color:#8a7060;">
+  Después de confirmar, entra con el botón <strong>Iniciar sesión con Google</strong> en
+  <a href="{{ login_url }}" style="color:#b87333;">{{ login_url }}</a>.
+</p>
+
+<hr class="divider">
+<p class="text" style="font-size:13px; color:#8a7060;">
+  Si no creaste esta cuenta, ignora este mensaje. Nadie podrá usar tu perfil sin acceso a tu correo de Google.
+</p>
+{% endblock %}

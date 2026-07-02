@@ -1,0 +1,195 @@
+﻿{% extends 'base.html' %}
+{% load static %}
+<!--
+  templates/core/completar_social.html
+  ======================================
+  Formulario intermedio del pipeline de Google OAuth2.
+
+  Vista que la renderiza: core/views.py -> completar_registro_social()
+  URL: /completar-registro-social/
+
+  Se muestra cuando un usuario nuevo inicia sesión con Google por primera
+  vez y el pipeline (core/pipeline.py -> require_extra_data) lo detiene
+  para solicitar los datos faltantes (rol, teléfono, ciudad).
+
+  Secciones:
+    - Selector de rol: Cliente o Carpintero (radio buttons).
+    - Campos comunes: teléfono, ciudad.
+    - Campos exclusivos del carpintero (ocultos hasta que se elige ese rol):
+        especialidad, especialidad_otro, experiencia, descripcion, hoja_vida (PDF).
+
+  Comportamiento especial:
+    - El JS muestra/oculta el bloque de campos de carpintero según el rol elegido.
+    - Si se elige "Carpintero" sin subir la hoja de vida, la vista muestra error.
+    - Al enviar, los datos se guardan en sesión y se reanuda el pipeline.
+
+  Hereda de: templates/base.html
+  Bloques usados: title, content
+-->
+
+
+{% block title %}Completar Registro | LF Carpinter{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[var(--cream)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+  <div class="absolute -top-40 -right-40 w-96 h-96 bg-[var(--caramel)] opacity-10 rounded-full blur-3xl"></div>
+  <div class="absolute -bottom-40 -left-40 w-96 h-96 bg-[var(--wood-dark)] opacity-10 rounded-full blur-3xl"></div>
+  <div class="max-w-lg w-full space-y-8 relative z-10">
+    <div>
+      <div class="w-20 h-20 bg-white rounded-2xl border-2 border-[var(--caramel)] shadow-lg flex items-center justify-center mx-auto mb-6 transform -rotate-3">
+        <i class="fas fa-hammer text-3xl text-[var(--caramel)]"></i>
+      </div>
+      <h2 class="mt-6 text-center text-3xl font-display font-extrabold text-[var(--wood-dark)]">Último Paso</h2>
+      <p class="mt-2 text-center text-sm text-stone-600 font-body">Necesitamos un par de datos más para terminar de configurar tu cuenta.</p>
+    </div>
+
+    {% if messages %}
+    <div class="rounded-xl bg-red-50 p-4 border border-red-200">
+      {% for message in messages %}<p class="text-sm font-medium text-red-800">{{ message }}</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    <form class="mt-8 space-y-6 bg-white p-8 rounded-3xl shadow-xl border border-stone-100" action="" method="POST" enctype="multipart/form-data">
+      {% csrf_token %}
+
+      <div>
+        <label class="block text-sm font-bold text-stone-700 mb-3">¿Cómo usarás LF Carpinter?</label>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="relative cursor-pointer">
+            <input type="radio" name="role" value="user" class="peer sr-only" required id="role-user">
+            <div class="p-4 rounded-xl border-2 border-stone-200 peer-checked:border-[var(--caramel)] peer-checked:bg-amber-50 hover:bg-stone-50 transition text-center">
+              <i class="fas fa-search text-2xl text-[var(--caramel)] mb-2"></i>
+              <div class="font-bold text-stone-800 text-sm">Soy Cliente</div>
+              <div class="text-xs text-stone-500 mt-1">Busco muebles</div>
+            </div>
+          </label>
+          <label class="relative cursor-pointer">
+            <input type="radio" name="role" value="carpenter" class="peer sr-only" required id="role-carpenter">
+            <div class="p-4 rounded-xl border-2 border-stone-200 peer-checked:border-[var(--wood-dark)] peer-checked:bg-stone-50 hover:bg-stone-50 transition text-center">
+              <i class="fas fa-tools text-2xl text-[var(--wood-dark)] mb-2"></i>
+              <div class="font-bold text-stone-800 text-sm">Soy Carpintero</div>
+              <div class="text-xs text-stone-500 mt-1">Ofrezco servicios</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label for="phone" class="block text-sm font-bold text-stone-700 mb-1">Teléfono <span class="text-xs text-stone-400">(Opcional)</span></label>
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><i class="fas fa-phone text-stone-400"></i></div>
+          <input type="text" name="phone" id="phone" class="pl-10 appearance-none rounded-xl relative block w-full px-3 py-3 border border-stone-300 placeholder-stone-400 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition" placeholder="300 123 4567">
+        </div>
+      </div>
+
+      <div>
+        <label for="city" class="block text-sm font-bold text-stone-700 mb-1">Ciudad <span class="text-xs text-stone-400">(Opcional)</span></label>
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><i class="fas fa-map-marker-alt text-stone-400"></i></div>
+          <input type="text" name="city" id="city" class="pl-10 appearance-none rounded-xl relative block w-full px-3 py-3 border border-stone-300 placeholder-stone-400 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition" placeholder="Tu ciudad">
+        </div>
+      </div>
+
+      <!-- Campos extra de Carpintero (aparecen con JS) -->
+      <div id="carpenter-fields" class="hidden space-y-5 border-t border-stone-100 pt-5">
+        <p class="text-xs font-bold text-[var(--wood-dark)] uppercase tracking-wider"><i class="fas fa-hammer mr-2"></i>Datos profesionales</p>
+        <div>
+          <label for="especialidad" class="block text-sm font-bold text-stone-700 mb-1">Especialidad <span class="text-red-500">*</span></label>
+          <select name="especialidad" id="especialidad" class="appearance-none rounded-xl block w-full px-4 py-3 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition" required>
+            <option value="">-- Selecciona una especialidad --</option>
+            <option value="Muebles a medida">Muebles a medida</option>
+            <option value="Cocinas">Cocinas</option>
+            <option value="Puertas y ventanas">Puertas y ventanas</option>
+            <option value="Escaleras">Escaleras</option>
+            <option value="Pisos de madera">Pisos de madera</option>
+            <option value="Closets y armarios">Closets y armarios</option>
+            <option value="Decks y Terrazas">Decks y Terrazas</option>
+            <option value="Restauración">Restauración</option>
+            <option value="Acabados y Barniz">Acabados y Barniz</option>
+            <option value="Tallado artístico">Tallado artístico</option>
+            <option value="Muebles de oficina">Muebles de oficina</option>
+            <option value="Marcos y molduras">Marcos y molduras</option>
+            <option value="Techos y cielos rasos">Techos y cielos rasos</option>
+            <option value="Muebles de baño">Muebles de baño</option>
+            <option value="Comedores">Comedores</option>
+            <option value="Alcobas">Alcobas</option>
+            <option value="Muebles infantiles">Muebles infantiles</option>
+            <option value="Decoración rústica">Decoración rústica</option>
+            <option value="Madera exterior">Madera exterior</option>
+            <option value="Estructuras">Estructuras</option>
+            <option value="otro">Otro (especifica)</option>
+          </select>
+          <!-- Campo libre para "Otro" -->
+          <div id="otro-esp-wrapper" class="hidden mt-3">
+            <label for="especialidad_otro" class="block text-sm font-bold text-stone-700 mb-1">Especifica tu especialidad <span class="text-red-500">*</span></label>
+            <input type="text" name="especialidad_otro" id="especialidad_otro" class="appearance-none rounded-xl block w-full px-4 py-3 border border-stone-300 placeholder-stone-400 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition" placeholder="Ej: Tallas en madera, Carpintería náutica...">
+          </div>
+        </div>
+        <div>
+          <label for="experiencia" class="block text-sm font-bold text-stone-700 mb-1">Años de experiencia <span class="text-red-500">*</span></label>
+          <input type="number" name="experiencia" id="experiencia" min="0" max="60" class="appearance-none rounded-xl block w-full px-4 py-3 border border-stone-300 placeholder-stone-400 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition" placeholder="5">
+        </div>
+        <div>
+          <label for="descripcion" class="block text-sm font-bold text-stone-700 mb-1">Descripción <span class="text-xs text-stone-400">(Opcional)</span></label>
+          <textarea name="descripcion" id="descripcion" rows="3" class="appearance-none rounded-xl block w-full px-4 py-3 border border-stone-300 placeholder-stone-400 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[var(--caramel)] focus:border-transparent sm:text-sm bg-stone-50 transition resize-none" placeholder="Cuéntanos sobre tu experiencia..."></textarea>
+        </div>
+        <div>
+          <label for="hoja_vida" class="block text-sm font-bold text-stone-700 mb-1">Hoja de vida (PDF) <span class="text-red-500" id="hoja-vida-required-star">*</span></label>
+          <input type="file" name="hoja_vida" id="hoja_vida" accept=".pdf,.doc,.docx" class="block w-full text-sm text-stone-700 border border-stone-300 rounded-xl cursor-pointer bg-stone-50 focus:outline-none px-4 py-3" required>
+          <p class="text-xs text-stone-400 mt-1">Obligatoria para carpinteros. Formatos: PDF, DOC, DOCX.</p>
+        </div>
+        <div class="bg-amber-50 rounded-xl p-4 border border-amber-200">
+          <p class="text-xs text-amber-700"><i class="fas fa-info-circle mr-1"></i>Tu perfil quedará <strong>pendiente de aprobación</strong> por un administrador. Recibirás un email cuando tu cuenta sea revisada.</p>
+        </div>
+      </div>
+
+      <button type="submit" class="group relative w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-[var(--wood-dark)] hover:bg-[#2c221a] focus:outline-none shadow-xl hover:-translate-y-0.5 transition-all duration-200">
+        <span class="absolute left-0 inset-y-0 flex items-center pl-3"><i class="fas fa-check-circle text-stone-400 group-hover:text-[var(--caramel)] transition-colors"></i></span>
+        Completar Registro
+      </button>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+  var cf = document.getElementById('carpenter-fields');
+  var esp = document.getElementById('especialidad');
+  var exp = document.getElementById('experiencia');
+  var cv = document.getElementById('hoja_vida');
+  var otroWrapper = document.getElementById('otro-esp-wrapper');
+  var otroInput = document.getElementById('especialidad_otro');
+
+  function toggleRole(){
+    var s = document.querySelector('input[name=role]:checked');
+    var c = s && s.value === 'carpenter';
+    cf.classList.toggle('hidden', !c);
+    esp.required = c;
+    exp.required = c;
+    cv.required = c;
+    toggleSpecialty();
+  }
+
+  function toggleSpecialty(){
+    var s = document.querySelector('input[name=role]:checked');
+    var isCarpenter = s && s.value === 'carpenter';
+    var isOtro = esp.value === 'otro';
+    
+    if (isCarpenter && isOtro) {
+      otroWrapper.classList.remove('hidden');
+      otroInput.required = true;
+    } else {
+      otroWrapper.classList.add('hidden');
+      otroInput.required = false;
+    }
+  }
+
+  document.querySelectorAll('input[name=role]').forEach(function(r){
+    r.addEventListener('change', toggleRole);
+  });
+  
+  esp.addEventListener('change', toggleSpecialty);
+  
+  toggleRole();
+})();
+</script>
+{% endblock %}
