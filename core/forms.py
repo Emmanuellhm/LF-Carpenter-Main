@@ -177,6 +177,20 @@ class UserRegistroForm(forms.ModelForm):
             raise ValidationError('Ya existe un usuario con este correo electrónico.')
         return email
 
+    def clean_password(self):
+        """
+        Validación de la fortaleza de la contraseña.
+        """
+        password = self.cleaned_data.get('password')
+        if password:
+            if len(password) < 8:
+                raise forms.ValidationError('La contraseña debe tener al menos 8 caracteres.')
+            if not any(char.isalpha() for char in password):
+                raise forms.ValidationError('La contraseña debe contener al menos una letra.')
+            if not any(char.isdigit() for char in password):
+                raise forms.ValidationError('La contraseña debe contener al menos un número.')
+        return password
+
     def clean_password2(self):
         """
         Validación de confirmación de contraseña.
@@ -350,6 +364,20 @@ class CarpinteroRegistroForm(forms.Form):
         if User.objects.filter(email=email).exists():
             raise ValidationError('Ya existe un usuario con este correo electrónico.')
         return email
+
+    def clean_password(self):
+        """
+        Validación de la fortaleza de la contraseña.
+        """
+        password = self.cleaned_data.get('password')
+        if password:
+            if len(password) < 8:
+                raise forms.ValidationError('La contraseña debe tener al menos 8 caracteres.')
+            if not any(char.isalpha() for char in password):
+                raise forms.ValidationError('La contraseña debe contener al menos una letra.')
+            if not any(char.isdigit() for char in password):
+                raise forms.ValidationError('La contraseña debe contener al menos un número.')
+        return password
 
     def clean_password2(self):
         """
